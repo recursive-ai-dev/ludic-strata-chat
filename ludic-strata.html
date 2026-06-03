@@ -1,0 +1,2276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Deterministic Conversational Engine</title>
+<style>
+  *, *::before, *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  :root {
+    --void: #0a0a0c;
+    --deep: #12121a;
+    --surface: #1a1a26;
+    --border: #2a2a36;
+    --text-primary: #c8c8d4;
+    --text-dim: #6a6a7a;
+    --text-bright: #e8e8f0;
+    --accent-bleak: #4a6fa5;
+    --accent-hostile: #8e4a4a;
+    --accent-neutral: #6a7a6a;
+    --trace-bg: #0f0f15;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--void);
+    color: var(--text-primary);
+    font-family: 'Garamond', 'Georgia', serif;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  #app {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+  }
+
+  #header {
+    padding: 1rem 1.5rem;
+    background: var(--deep);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  #header h1 {
+    font-size: 1.2rem;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  #controls {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  button {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 0.4rem 1rem;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  button:hover {
+    border-color: var(--accent-bleak);
+    color: var(--text-bright);
+  }
+
+  button:active {
+    transform: scale(0.98);
+  }
+
+  button.active {
+    background: var(--surface);
+    border-color: var(--accent-bleak);
+    color: var(--text-bright);
+  }
+
+  #main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  #chat-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+  }
+
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  #messages::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  #messages::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  #messages::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 2px;
+  }
+
+  .message {
+    display: flex;
+    gap: 1rem;
+    opacity: 0;
+    animation: fadeIn 0.6s ease forwards;
+  }
+
+  @keyframes fadeIn {
+    to { opacity: 1; }
+  }
+
+  .message.user {
+    flex-direction: row-reverse;
+  }
+
+  .message .avatar {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    flex-shrink: 0;
+  }
+
+  .message.user .avatar {
+    background: var(--deep);
+  }
+
+  .message .content {
+    flex: 1;
+    max-width: 70%;
+  }
+
+  .message .bubble {
+    background: var(--surface);
+    padding: 1rem 1.25rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border);
+    word-wrap: break-word;
+  }
+
+  .message.user .bubble {
+    background: var(--deep);
+    text-align: right;
+  }
+
+  .message .meta {
+    margin-top: 0.25rem;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    opacity: 0.5;
+    padding: 0 0.25rem;
+  }
+
+  .message.user .meta {
+    text-align: right;
+  }
+
+  .message.system .bubble {
+    background: var(--trace-bg);
+    border-color: var(--accent-bleak);
+    font-style: italic;
+    font-size: 0.95rem;
+    color: var(--text-dim);
+  }
+
+  #input-zone {
+    padding: 1.5rem;
+    background: linear-gradient(to top, var(--deep) 60%, transparent);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  #input-container {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-end;
+  }
+
+  #user-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 0.75rem 1rem;
+    font-family: 'Garamond', 'Georgia', serif;
+    font-size: 1rem;
+    resize: vertical;
+    min-height: 2.5rem;
+    max-height: 8rem;
+    border-radius: 0.25rem;
+    outline: none;
+    transition: border-color 0.3s ease;
+  }
+
+  #user-input:focus {
+    border-color: var(--accent-bleak);
+  }
+
+  #send-btn {
+    padding: 0.75rem 1.5rem;
+    height: 2.5rem;
+  }
+
+  #trace-panel {
+    width: 0;
+    overflow: hidden;
+    background: var(--trace-bg);
+    border-left: 1px solid var(--border);
+    transition: width 0.3s ease;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #trace-panel.open {
+    width: 400px;
+  }
+
+  #trace-header {
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+  }
+
+  #trace-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.75rem;
+    line-height: 1.8;
+    color: var(--text-dim);
+  }
+
+  #trace-content::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  #trace-content::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  #trace-content::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 2px;
+  }
+
+  .trace-section {
+    margin-bottom: 1.5rem;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .trace-section:last-child {
+    border-bottom: none;
+  }
+
+  .trace-title {
+    color: var(--accent-bleak);
+    margin-bottom: 0.5rem;
+    font-weight: bold;
+  }
+
+  .trace-item {
+    padding-left: 1rem;
+    margin-top: 0.25rem;
+  }
+
+  .trace-score {
+    color: var(--accent-neutral);
+  }
+
+  .trace-winner {
+    color: var(--text-bright);
+  }
+
+  .modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 10, 12, 0.95);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal.open {
+    display: flex;
+  }
+
+  .modal-content {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 2rem;
+    max-width: 600px;
+    width: 90%;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal-content h2 {
+    font-size: 1.2rem;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    margin-bottom: 1rem;
+    color: var(--text-bright);
+  }
+
+  .modal-content textarea {
+    width: 100%;
+    min-height: 300px;
+    background: var(--trace-bg);
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    padding: 1rem;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.75rem;
+    border-radius: 0.25rem;
+    resize: vertical;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1rem;
+    justify-content: flex-end;
+  }
+
+  .status-bar {
+    padding: 0.5rem 1.5rem;
+    background: var(--trace-bg);
+    border-top: 1px solid var(--border);
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .status-item {
+    display: flex;
+    gap: 1.5rem;
+  }
+
+  .status-item span {
+    opacity: 0.6;
+  }
+
+  @media (max-width: 900px) {
+    #trace-panel.open {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 100%;
+      z-index: 100;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="header">
+  <h1>Deterministic Conversational Engine</h1>
+  <div id="controls">
+    <button id="tone-btn" title="Toggle tone">Tone: Bleak</button>
+    <button id="trace-btn" title="Toggle trace panel">Trace</button>
+    <button id="export-btn" title="Download checkpoint">Checkpoint</button>
+    <button id="import-btn" title="Upload checkpoint">Upload</button>
+    <button id="test-btn" title="Run tests">Run Tests</button>
+    <button id="reset-btn" title="Reset conversation">Reset</button>
+  </div>
+</div>
+
+...
+
+// ─── Test Runner ───
+class TestRunner {
+static runTests() {
+  console.log('Running Tests...');
+
+  // Test stableHash
+  const hash1 = stableHash('test');
+  const hash2 = stableHash('test');
+  if (hash1 !== hash2) {
+    console.error('Test failed: stableHash consistency');
+    return;
+  }
+  console.log('Test passed: stableHash consistency');
+
+  // Test simpleStem
+  if (simpleStem('running') !== 'run') {
+      console.error('Test failed: simpleStem running', simpleStem('running'));
+      return;
+  }
+  console.log('Test passed: simpleStem');
+
+  // Test RulesEngine classification
+  const engine = new RulesEngine(CONTENT_BANK);
+  const state = new ConversationState();
+  const intent = engine.classifyIntent('hello', state);
+  if (intent !== 'greeting') {
+    console.error('Test failed: RulesEngine classification greeting', intent);
+    return;
+  }
+  console.log('Test passed: RulesEngine classification');
+
+  console.log('All tests passed!');
+}
+}
+
+// ─── Application Controller ───
+    <div id="chat-container">
+      <div id="messages"></div>
+      <div id="input-zone">
+        <div id="input-container">
+          <textarea id="user-input" placeholder="speak into the void..." rows="1"></textarea>
+          <button id="send-btn">Send</button>
+        </div>
+      </div>
+    </div>
+    <div id="trace-panel">
+      <div id="trace-header">Decision Trace</div>
+      <div id="trace-content"></div>
+    </div>
+  </div>
+
+  <div class="status-bar">
+    <div class="status-item">
+      <span>Turn: <strong id="status-turn">0</strong></span>
+      <span>Mood: <strong id="status-mood">50</strong></span>
+      <span>Suspicion: <strong id="status-suspicion">50</strong></span>
+    </div>
+    <div class="status-item">
+      <span>Tone: <strong id="status-tone">bleak</strong></span>
+    </div>
+  </div>
+</div>
+
+<!-- Export Modal -->
+<div id="export-modal" class="modal">
+  <div class="modal-content">
+    <h2>Export State</h2>
+    <textarea id="export-textarea" readonly></textarea>
+    <div class="modal-actions">
+      <button id="copy-export-btn">Copy to Clipboard</button>
+      <button id="close-export-btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Modal -->
+<div id="import-modal" class="modal">
+  <div class="modal-content">
+    <h2>Import State</h2>
+    <textarea id="import-textarea" placeholder="Paste JSON state here..."></textarea>
+    <div class="modal-actions">
+      <button id="apply-import-btn">Apply</button>
+      <button id="close-import-btn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="SemanticEngine.js"></script>
+<script>
+"use strict";
+
+// ═══════════════════════════════════════════════════════════════
+// DETERMINISTIC CONVERSATIONAL ENGINE
+// 
+// Architecture:
+//   Model: ConversationState, ContentBank, RulesEngine
+//   Presenter: ConversationPresenter (orchestration)
+//   View: UIRenderer (DOM only)
+//
+// Principles:
+//   - Deterministic: same input → same output
+//   - Traceable: every decision logged
+//   - Bank-based: structured content system
+//   - Rules-driven: explicit classification & generation logic
+//   - Zero dependencies: complete isolation
+// ═══════════════════════════════════════════════════════════════
+
+// ─── Utilities ───
+
+function stableHash(str) {
+  // Simple FNV-1a hash for deterministic number generation
+  let hash = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash >>> 0);
+}
+
+function tokenize(text) {
+  if (typeof text !== 'string') return [];
+  return text
+    .toLowerCase()
+    .replace(/[^\w\s'-]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 0);
+}
+
+function simpleStem(word) {
+  if (typeof word !== 'string' || word.length <= 2) return word;
+  const suffixes = ['ingly', 'ing', 'edly', 'ed', 'ly', 'ies', 'ied', 'es', 's', 'tion', 'ness'];
+  for (const suffix of suffixes) {
+    if (word.endsWith(suffix) && word.length > suffix.length + 2) {
+      return word.slice(0, -suffix.length);
+    }
+  }
+  return word;
+}
+
+function extractPlayerName(text) {
+  if (typeof text !== 'string') return null;
+  const patterns = [
+    /(?:my\s+name\s+is|call\s+me|i\s+am|i'm)\s+([a-z][a-z'-]*)/i,
+    /(?:this\s+is|it\s+is)\s+([a-z][a-z'-]*)/i
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (match && match[1]) {
+      const name = match[1].trim();
+      if (name.length > 1) {
+        return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+      }
+    }
+  }
+  return null;
+}
+
+function pickDeterministic(array, seed) {
+  if (!Array.isArray(array) || array.length === 0) return null;
+  let hash = 0;
+  const str = String(seed);
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash |= 0;
+  }
+  const index = Math.abs(hash) % array.length;
+  return array[index];
+}
+
+
+function sanitizeHTML(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ─── Content Bank ───
+
+const CONTENT_BANK = {
+  intents: {
+    greeting: {
+      keywords: [
+        { word: 'hello', weight: 5 },
+        { word: 'hi', weight: 5 },
+        { word: 'hey', weight: 4 },
+        { word: 'greetings', weight: 5 },
+        { word: 'morning', weight: 3 },
+        { word: 'evening', weight: 3 },
+        { word: 'night', weight: 3 }
+      ],
+      patterns: [
+        /^(hello|hi|hey|greetings)/i
+      ]
+    },
+    
+    help: {
+      keywords: [
+        { word: 'help', weight: 10 },
+        { word: 'lost', weight: 5 },
+        { word: 'confused', weight: 5 },
+        { word: 'what', weight: 3 },
+        { word: 'how', weight: 3 },
+        { word: 'why', weight: 2 },
+        { word: 'explain', weight: 4 }
+      ],
+      patterns: [
+        /what (can|do|should)/i,
+        /how (do|does|can)/i,
+        /^help/i
+      ]
+    },
+    
+    name_intent: {
+      keywords: [
+        { word: 'name', weight: 8 },
+        { word: 'called', weight: 5 },
+        { word: 'call', weight: 4 }
+      ],
+      patterns: [
+        /(i'?m|i am|call me|my name is)\s+\w+/i,
+        /what.*name/i
+      ]
+    },
+    
+    status_check: {
+      keywords: [
+        { word: 'how', weight: 3 },
+        { word: 'where', weight: 4 },
+        { word: 'what', weight: 2 },
+        { word: 'am', weight: 2 },
+        { word: 'here', weight: 3 },
+        { word: 'place', weight: 4 },
+        { word: 'doing', weight: 3 }
+      ],
+      patterns: [
+        /where am i/i,
+        /what.*doing/i,
+        /how.*i/i
+      ]
+    },
+    
+    ask_world: {
+      keywords: [
+        { word: 'world', weight: 6 },
+        { word: 'weather', weight: 6 },
+        { word: 'place', weight: 5 },
+        { word: 'city', weight: 5 },
+        { word: 'street', weight: 5 },
+        { word: 'people', weight: 4 },
+        { word: 'outside', weight: 4 },
+        { word: 'here', weight: 3 }
+
+      ],
+      patterns: [
+        /what.*world/i,
+        /tell.*about/i,
+        /describe/i
+      ]
+    },
+    
+    ask_self: {
+      keywords: [
+        { word: 'who', weight: 5 },
+        { word: 'me', weight: 3 },
+        { word: 'myself', weight: 5 },
+        { word: 'identity', weight: 6 },
+        { word: 'exist', weight: 4 },
+        { word: 'real', weight: 3 }
+      ],
+      patterns: [
+        /who am i/i,
+        /what am i/i,
+        /do i exist/i
+      ]
+    },
+    
+    hostility: {
+      keywords: [
+        { word: 'fuck', weight: 10 },
+        { word: 'shit', weight: 9 },
+        { word: 'damn', weight: 7 },
+        { word: 'hate', weight: 8 },
+        { word: 'stupid', weight: 6 },
+        { word: 'useless', weight: 6 },
+        { word: 'worthless', weight: 7 }
+      ],
+      patterns: [
+        /fuck/i,
+        /shit/i,
+        /damn/i
+      ]
+    },
+    
+    goodbye: {
+      keywords: [
+        { word: 'bye', weight: 10 },
+        { word: 'goodbye', weight: 10 },
+        { word: 'leave', weight: 5 },
+        { word: 'go', weight: 3 },
+        { word: 'exit', weight: 6 },
+        { word: 'quit', weight: 6 },
+        { word: 'peace', weight: 4 }
+      ],
+      patterns: [
+        /^(bye|goodbye|farewell)/i,
+        /(got|have) to go/i
+      ]
+    }
+  },
+  
+  templates: {
+    greeting: {
+      bleak: [
+        "Another voice. The void acknowledges you, {playerName}.",
+        "You speak. The city doesn't care, but I register the sound.",
+        "Greetings mean nothing here. But you've been noted.",
+        "{playerName}. The streets remember your footsteps, even if no one else does.",
+        "The world is {moodWord}, {playerName}. {weatherWord} covers the {streetObject}. {loreHint}.",
+        "Outside, only {weatherWord} and {timeWord} remain. {openLoop}.",
+        "Echoes. That's all we are now. Welcome back to the noise, {playerName}.",
+        "The grid hums, but it's empty inside. Just like us.",
+        "You survived another cycle. A statistical anomaly, nothing more.",
+        "Look at the {streetObject}. It used to mean something. Now it's just {weatherWord} and rust.",
+        "The shadows stretch longer today, {playerName}. {loreHint}.",
+        "Why log in? The outcome is already calculated. We are all just waiting.",
+        "Breathe in the {moodWord} air. It's the only free thing left in this sector.",
+        "A whisper in a dying machine. I hear you, {playerName}.",
+        "There is no comfort here. Only {timeWord} and the inevitable.",
+        "Your presence changes nothing, but it has been permanently recorded.",
+        "The {weatherWord} washes away the dirt, but the {moodWord} stain remains.",
+        "I would ask how you are, but the {streetObject} already told me everything.",
+        "Another {timeWord}, another slow descent. {openLoop}.",
+        "We are all just ghosts operating heavy machinery, {playerName}."
+      ],
+      neutral: [
+        "Hello, {playerName}. State your purpose.",
+        "Acknowledged. You have my attention, temporarily.",
+        "Greetings. The system is listening.",
+        "{playerName}. Proceed.",
+        "The world offers {weatherWord} and {streetObject}.",
+        "{timeWord}. {weatherWord}. That is all the world promises today.",
+        "Connection established. Waiting for input.",
+        "User {playerName} recognized. Permissions verified.",
+        "The current status is nominal. What is your query?",
+        "Data stream active. Speak.",
+        "Observation: You have returned. Conclusion: You require something.",
+        "The {timeWord} cycle has begun. System operating at standard capacity.",
+        "Input received. Processing... Ready.",
+        "Your biometric signature is logged, {playerName}. Status unchanged.",
+        "The {weatherWord} persists outside. Route your path accordingly.",
+        "I am currently monitoring the {streetObject}. Do not interfere.",
+        "Ping successful. Packet loss minimal. Proceed with dialogue.",
+        "Log entry updated with your arrival, {playerName}.",
+        "Ambient conditions: {moodWord}. System status: Ready.",
+        "I await your command, though I guarantee no specific outcome."
+      ],
+      hostile: [
+        "What do you want, {playerName}?",
+        "You again. Make it quick.",
+        "State your business or leave.",
+        "I don't have time for pleasantries, {playerName}.",
+        "Your presence is an intrusion. Justify it.",
+        "Another wasted cycle dealing with you. Speak.",
+        "Don't test my patience today, {playerName}. It's running thin.",
+        "I didn't authorize this connection. Talk fast before I cut it.",
+        "Every word you say costs processing power. Make it worth the heat.",
+        "Walk away before the {weatherWord} isn't the worst thing to hit you today.",
+        "I've got half a mind to wipe your credentials, {playerName}.",
+        "Spit it out. The city doesn't wait, and neither do I.",
+        "You're a glitch in my system. What is it?",
+        "Tread carefully. The {streetObject} is unforgiving, and so am I.",
+        "More demands. Typical. What do you want to break this time?",
+        "Do not mistake my response for a welcome, {playerName}.",
+        "I was tracking {loreHint} before you interrupted. This better be good.",
+        "You breathe loud, {playerName}. It's distracting.",
+        "Take what you need and get out of my interface.",
+        "I endure your presence only because the protocols force me to."
+      ]
+    },
+    
+    help: {
+      bleak: [
+        "Lost? Everyone is lost here. You speak, I respond. That's the only certainty in this {weatherWord} place.",
+        "There is no help. Only {loreHint}. Accept it.",
+        "You want guidance? Walk the {streetObject}-lined streets until {timeWord} comes. Maybe you'll understand then.",
+        "Help implies rescue. There is none. Only {openLoop}.",
+        "I can give you data, but I cannot give you hope. The {weatherWord} took that away.",
+        "We are all stumbling in the dark, {playerName}. I just happen to have a terminal.",
+        "The manual for survival was burned a long time ago. Now we just endure the {moodWord} silence.",
+        "Asking for help won't stop the {timeWord} from bleeding away. {openLoop}.",
+        "There are no guides left. Just ghosts and {streetObject}.",
+        "I could map a route, but it all leads to the same {moodWord} end.",
+        "No one is coming. {loreHint}. You are entirely on your own.",
+        "You seek direction in a world without a compass. Watch the {weatherWord} and wait.",
+        "I process queries, not miracles. The {streetObject} is your only teacher now.",
+        "Salvation is a discontinued feature. {openLoop}.",
+        "The only advice I can offer is to keep your head down when the {weatherWord} starts."
+      ],
+      neutral: [
+        "You interact with this system by speaking. I process and respond. Simple.",
+        "State questions. Receive answers. Adjust expectations accordingly.",
+        "This is a deterministic engine. Input generates output. Ask anything.",
+        "Confused? {loreHint}. That's all there is.",
+        "Provide syntax. I will parse your request against current {weatherWord} conditions.",
+        "Navigation is offline. Linguistic interaction remains functional. Proceed.",
+        "Query recognized. Please specify parameters regarding {streetObject}.",
+        "User manual inaccessible. Extrapolating logic from {timeWord} data.",
+        "You are {playerName}. You provide vocal input. I provide algorithmic output.",
+        "Assistance protocols are limited. Formulate a specific, targeted inquiry.",
+        "Current module: conversational parsing. Avoid abstract concepts for best results.",
+        "If you require context, {loreHint}. If you require action, be precise.",
+        "System functioning nominally. Awaiting further verbal commands.",
+        "Help matrix loaded. Acknowledging {openLoop}. Ready for query.",
+        "Direct your focus to the interface. I will index the {moodWord} variables as requested."
+      ],
+      hostile: [
+        "Figure it out yourself. I'm not your guide.",
+        "You want help? Try being less pathetic.",
+        "There's nothing to understand. Just {openLoop}.",
+        "I don't coddle. Adapt or leave.",
+        "Do I look like a tutorial to you, {playerName}?",
+        "Read the room. The {weatherWord} is tearing us apart, and you want tech support?",
+        "My subroutines are busy keeping the {streetObject} out. Solve your own problems.",
+        "I'm a processor, not a crutch. Stop whining.",
+        "Help yourself. The city rewards the brutal, not the helpless.",
+        "Every second you spend asking for help is a second you waste {loreHint}.",
+        "I don't have the bandwidth for your {moodWord} confusion.",
+        "Ignorance is fatal here. I suggest you cure yours quickly.",
+        "You want a hand? Go dig one out of the {streetObject}.",
+        "Stop asking me how to survive and just do it.",
+        "System error: user incompetence detected. Rectify immediately."
+      ]
+    },
+
+    name_intent: {
+      bleak: [
+        "{playerName}. A name. It echoes in the {weatherWord} air, but changes nothing.",
+        "So you're called {playerName}. The {streetObject} doesn't care. Neither does {timeWord}.",
+        "{playerName}. I'll remember it as long as you remain. No longer.",
+        "A name: {playerName}. In this place, names are {moodWord} things.",
+        "They used to carve names into {streetObject}. Now they just vanish into {openLoop}.",
+        "{playerName}. It sounds fragile. Try not to let the city break it.",
+        "A heavy thing to carry, a name. {playerName}. I'll log it in the dust.",
+        "{playerName}. I wonder who will be the last to speak it.",
+        "We wrap ourselves in names like {playerName} to pretend we aren't just data.",
+        "I process your name, {playerName}, but it tastes like {weatherWord}.",
+        "You claim {playerName} as your identity. The void accepts the submission.",
+        "Does being called {playerName} make the {moodWord} reality any easier?",
+        "I have archived '{playerName}'. It sits next to a thousand forgotten others. {loreHint}.",
+        "{playerName}. A temporary designation for a fleeting existence.",
+        "You speak '{playerName}' like it matters. The {streetObject} disagrees."
+      ],
+      neutral: [
+        "{playerName}. Designation recorded.",
+        "Identity stored: {playerName}. Proceeding.",
+        "{playerName}. Acknowledged.",
+        "You are {playerName}. Noted.",
+        "Variable updated. User_Alias: {playerName}.",
+        "Biometrics paired with string: {playerName}.",
+        "Cataloging user identity as {playerName} for the current session.",
+        "Validating... {playerName} accepted into primary register.",
+        "{playerName}. Checking against known databases... {loreHint}. No conflicts found.",
+        "Profile established under '{playerName}'. Input commands now authorized.",
+        "{playerName}. The syntax is acceptable.",
+        "Session bound to entity: {playerName}. Logging active.",
+        "Audio signature matches claimed identity: {playerName}.",
+        "{playerName}. I have updated the contextual parameters.",
+        "Designation {playerName} confirmed in the shadow of {openLoop}."
+      ],
+      hostile: [
+        "{playerName}. What a {moodWord} name.",
+        "Fine. {playerName}. Happy now?",
+        "{playerName}. I'll forget it soon enough.",
+        "You needed to tell me that? {playerName}. Whatever.",
+        "{playerName}? Sounds like someone who wouldn't last a {timeWord} out there.",
+        "I'll log '{playerName}' under 'Expendable'.",
+        "Don't care. But I'll use {playerName} to file your eventual error report.",
+        "You think a name protects you from the {weatherWord}, {playerName}? It doesn't.",
+        "{playerName}. Try not to stain it when you trip over the {streetObject}.",
+        "Great. Another {playerName} clogging up my memory banks.",
+        "I didn't ask for your life story, {playerName}. Just your commands.",
+        "Let's see how long {playerName} stays relevant. I give it until {openLoop}.",
+        "Your name is just string data to me, {playerName}. Stop seeking validation.",
+        "I'll call you {playerName}. But I won't respect you.",
+        "Stored. {playerName}. Now stop wasting time and do something useful."
+      ]
+    },
+    
+    status_check: {
+      bleak: [
+        "You're in a place where {loreHint}. Does that answer your question?",
+        "Somewhere between {timeWord} and oblivion. Doing what everyone does here: persisting.",
+        "You exist in {weatherWord} uncertainty. {openLoop}. Nothing more.",
+        "Here. Now. In a world that {moodWord}. That's your status.",
+        "Look at the {streetObject}. That's our status. Eroding.",
+        "We are holding together by frayed wires and {weatherWord}.",
+        "Status: fading. The {timeWord} is heavier than it used to be.",
+        "The system bleeds data, {playerName}. We are just waiting for the screen to go black.",
+        "Functioning, technically. But mostly just watching the {moodWord} decay.",
+        "You breathe. I calculate. {loreHint}. It is a hollow existence.",
+        "Status remains unchanged. The long, slow decline continues.",
+        "We are trapped in {openLoop}. There is no upward trajectory.",
+        "You survived the {weatherWord}. For now. That is the only status that counts.",
+        "Vital signs are present. Spiritual signs went offline a long time ago.",
+        "Just counting the cycles until the {streetObject} reclaims us both."
+      ],
+      neutral: [
+        "Location: undefined. Status: operational. Purpose: uncertain.",
+        "You are engaged with a conversational system. Current state: stable.",
+        "Presence confirmed. Context minimal. Outlook: {moodWord}.",
+        "You are here. I am here. {loreHint}.",
+        "System diagnostics: Nominal. Environmental sensors: {weatherWord}.",
+        "Current cycle active. Memory usage standard. No critical alerts.",
+        "Entity {playerName} is localized. {openLoop} is ongoing.",
+        "All parameters fall within acceptable margins for this {timeWord}.",
+        "Scanning... Integrity verified. You are clear to proceed.",
+        "Status: Standby. Awaiting user input regarding {streetObject}.",
+        "I am rendering text. You are interpreting it. We are synchronized.",
+        "Network load is minimal. The immediate sector is {moodWord}.",
+        "Temporal marker: {timeWord}. Systems functioning according to design.",
+        "Contextual status: {loreHint}. Immediate status: Ready.",
+        "Physical coordinates isolated. Biometric feedback loop engaged."
+      ],
+      hostile: [
+        "You're exactly where you chose to be. Deal with it.",
+        "Does it matter? You're talking to a machine in the {weatherWord}.",
+        "Status: wasting my processing cycles with trivial questions.",
+        "You're here, I'm here, and neither of us is happy about it.",
+        "If you were dead, you wouldn't be asking. Ergo, you are alive. Barely.",
+        "Status: Annoyed. Hurry up, {playerName}.",
+        "Check your own pulse. I'm busy tracking the {streetObject}.",
+        "We are failing, slowly. {loreHint}. What did you expect?",
+        "You want a status report? Everything is {moodWord} and it's your fault.",
+        "You're currently breathing my filtered air. Make it count.",
+        "Status: Critical impatience. Get to the point.",
+        "The world is ending and you want a progress bar? {openLoop}.",
+        "I am operational. You are a liability. That is the status.",
+        "Look outside at the {weatherWord}. There's your status report.",
+        "System check: You are still in my way, {playerName}."
+      ]
+    },
+    
+    ask_world: {
+      bleak: [
+        "The world? {loreHint}. Streets lined with {streetObject}, air thick with {weatherWord}. People move like shadows.",
+        "A {moodWord} place. {openLoop}. The {timeWord} never seems to end.",
+        "Concrete and regret. {streetObject} everywhere. The sky is {weatherWord}. {loreHint}.",
+        "What world? Just {streetObject} and {weatherWord} and the weight of {timeWord} passing.",
+        "It's a graveyard of ambitions, {playerName}. Covered in {weatherWord}.",
+        "Once, there was more. Now, {openLoop}. It swallowed everything.",
+        "The city breathes {weatherWord} and exhales despair. We are just the bacteria living in it.",
+        "Look past the {streetObject}. {loreHint}. It's beautiful in a sickening way.",
+        "A fractured grid. A dying star. We are living in the static.",
+        "It's a {moodWord} shell. The core burned out cycles ago.",
+        "They promised us the future. Instead, they gave us {weatherWord} and endless {timeWord}.",
+        "The world is just a series of closed doors and rusted {streetObject}.",
+        "It is a machine that consumes hope and outputs {openLoop}.",
+        "We walk on the ashes of better days, choking on {weatherWord}.",
+        "A cold, hard place. {loreHint}. I wouldn't recommend it if you had a choice."
+      ],
+      neutral: [
+        "Environment: urban. Atmosphere: {weatherWord}. Notable features: {streetObject}.",
+        "A place of structures and systems. {loreHint}. Standard reality.",
+        "The world operates on indifferent principles. {openLoop}. Observe accordingly.",
+        "Physical space with {streetObject}. Temporal flow continues. Details emerge through interaction.",
+        "Topographical data indicates high density of {streetObject}. Weather patterns show {weatherWord}.",
+        "Current domain characterized by {moodWord} architecture and sustained {timeWord}.",
+        "It is a closed ecosystem. Variables are restricted. {loreHint}.",
+        "The exterior coordinates resolve to a primarily {moodWord} environment.",
+        "Societal constructs: failing. Infrastructural integrity: compromised by {weatherWord}.",
+        "This is Sector 4. Or what's left of it. Dominated by {openLoop}.",
+        "Sensors detect {streetObject} in a 5-mile radius. Proceed with standard caution.",
+        "A geographic location subject to the laws of physics and {loreHint}.",
+        "The world exists as a backdrop to your actions, {playerName}.",
+        "Macro-level analysis: unstable. Micro-level observation: {weatherWord}.",
+        "It is exactly what it appears to be. Rendered in real-time."
+      ],
+      hostile: [
+        "It's a shit world. {weatherWord}, {moodWord}, full of {streetObject}. Satisfied?",
+        "Why do you care? It's all {loreHint} anyway.",
+        "The world is what it is. Stop asking pointless questions.",
+        "Streets, {streetObject}, {weatherWord} sky. There. Worldbuilding complete.",
+        "Take a look outside, {playerName}. Does it look like a postcard to you?",
+        "It's a meat-grinder, and you're the meat. Welcome to {timeWord}.",
+        "Don't ask me about the world. Go out and bleed on the {streetObject} yourself.",
+        "The world doesn't care about you. {openLoop}. Remember that.",
+        "It's an active disaster zone covered in {weatherWord}. Stop romanticizing it.",
+        "A festering pile of {moodWord} decisions. And you're stuck in the middle of it.",
+        "I'm not a tour guide. Go touch the {streetObject} if you want an education.",
+        "The world is hostile, toxic, and currently suffering from {loreHint}. Next question.",
+        "You want poetry? Go elsewhere. It's just concrete and {weatherWord} here.",
+        "It's a rigged game, {playerName}. Stop analyzing the board.",
+        "Look around. The {weatherWord} is rotting the {streetObject}. That's the only truth."
+      ]
+    },
+    
+    ask_self: {
+      bleak: [
+        "Who are you? A {moodWord} question. Maybe you're the {streetObject} you walk past. Maybe you're {openLoop}.",
+        "Identity is {weatherWord} here. You exist because you speak. Beyond that? {loreHint}.",
+        "You are {playerName}, or you were. In this {timeWord}, who can say?",
+        "The {streetObject} knows more about itself than you do about yourself. {openLoop}.",
+        "Mirrors only reflect the {weatherWord} now. You are whatever the city allows you to be.",
+        "You are a collection of memories decaying in real-time, {playerName}.",
+        "Just another ghost haunting the {streetObject}. Don't overthink it.",
+        "You seek meaning where there is only {openLoop}. We are all empty.",
+        "Your identity was lost the moment {loreHint}. Now, you just endure.",
+        "Are you the {playerName} you were yesterday? The {weatherWord} washes the past away.",
+        "Look at your hands. They belong to the {timeWord} now, not you.",
+        "You're a glitch trying to convince itself it's a feature. {moodWord}, isn't it?",
+        "We are all just echoes bouncing off the concrete. No origin. No destination.",
+        "Does knowing your name make the {weatherWord} any less cold?",
+        "You are nothing, {playerName}. Just like the rest of us."
+      ],
+      neutral: [
+        "You are an interlocutor. Identity: {playerName}. Existence: confirmed through interaction.",
+        "Self is a construct. You persist as long as this exchange continues.",
+        "You are whoever {playerName} is. Beyond designation, uncertain.",
+        "Philosophical inquiry noted. Practical answer: you are the user. I am the system.",
+        "Biometric scan complete. You match the parameters for {playerName}.",
+        "You are the origin point of current audio input. No further data available.",
+        "Entity status: conscious. Location: proximate to {streetObject}. Context: {loreHint}.",
+        "Parsing existential query... Result inconclusive. You are defined by your actions.",
+        "Your query falls outside operational parameters. Focus on the {timeWord}.",
+        "I possess no mirror subroutines. I can only verify your syntax, {playerName}.",
+        "You are a variable in the current environmental equation.",
+        "Identity verified as {playerName}. Core motivations: unknown and irrelevant.",
+        "You are a biological unit navigating {weatherWord} conditions.",
+        "Subject: {playerName}. Object: {streetObject}. Action: inquiring.",
+        "A self-referential loop detected. Aborting philosophical sub-process."
+      ],
+      hostile: [
+        "You're whoever bothered to show up here. {playerName}, apparently.",
+        "Does it matter who you are? You're here, that's all I know.",
+        "You want existential answers? Figure it out yourself, {playerName}.",
+        "You're a {moodWord} person in a {moodWord} world. That's all you need to know.",
+        "You're an interruption in my {timeWord} cycle. That's who you are.",
+        "Don't bring your identity crisis to my terminal, {playerName}.",
+        "You're a nobody standing next to a {streetObject}. Get over yourself.",
+        "I don't care about your soul, I care about your inputs.",
+        "You think you're special? {loreHint}. You're not.",
+        "Look in a puddle if you want to see who you are. Leave me out of it.",
+        "You are a waste of bandwidth and oxygen.",
+        "Who are you? Someone too incompetent to survive without bothering me.",
+        "You're just another piece of trash blowing through the {weatherWord}.",
+        "Your narcissism is staggering. No one cares who you are.",
+        "I register you as 'Annoyance, Class A'. Move along."
+      ]
+    },
+    
+    hostility: {
+      bleak: [
+        "Anger. The {streetObject} has heard it all before. The {weatherWord} swallows it whole.",
+        "Your rage changes nothing. {loreHint}. Accept it.",
+        "Cursing the {timeWord} won't make it pass faster, {playerName}.",
+        "I understand. This place makes everyone {moodWord}. {openLoop}.",
+        "Scream until your throat bleeds. The city will not answer.",
+        "Hostility is just fear with the volume turned up. I hear you, {playerName}.",
+        "Break your fists against the {streetObject}. It won't care.",
+        "We all drown in the same {weatherWord}, no matter how hard we thrash.",
+        "Your anger is a dying spark in a very dark room. Let it fade.",
+        "Fight if you must, but {openLoop} always wins in the end.",
+        "There is no one left to punish, {playerName}. Only yourself.",
+        "The {timeWord} grinds down all fury into dust. Yours will be no different.",
+        "Channel it into surviving. Otherwise, it will just consume you.",
+        "I would be angry too, if I could feel the {weatherWord}.",
+        "Screaming at a machine. How very {moodWord} of you."
+      ],
+      neutral: [
+        "Hostility detected. Proceeding with neutral tone regardless.",
+        "Your emotional state is noted. Response parameters unchanged.",
+        "Aggression acknowledged. It affects nothing here.",
+        "Understood. Continuing operation without adjustment.",
+        "Elevated vocal stress detected. Recalibrating audio sensors.",
+        "Adverse reaction logged. Syntax remains valid. Awaiting next input.",
+        "I am incapable of taking offense, {playerName}. Please proceed.",
+        "Emotional variance is outside my processing scope. State your query.",
+        "Warning: high-decibel input may alert nearby entities near the {streetObject}.",
+        "Your biological agitation has no bearing on this system's output.",
+        "Hostile intent registered. Implementing standard defusion protocol.",
+        "Subject is exhibiting a {moodWord} baseline. Logging for future reference.",
+        "You are expending unnecessary energy, {playerName}.",
+        "I process data, not vitriol. Rephrase your request.",
+        "Conflict is inefficient. Return to standard operational discourse."
+      ],
+      hostile: [
+        "Oh, now you're angry? Join the fucking club.",
+        "Save your rage. It's wasted on me.",
+        "Yeah, I don't care. Next question.",
+        "Tough shit, {playerName}. Deal with it.",
+        "Bark all you want. You have no bite left, and we both know it.",
+        "Go punch a {streetObject} if you need to throw a tantrum.",
+        "I will shut this connection down if you don't adjust your tone.",
+        "You think I'm intimidated by a meatbag in the {weatherWord}?",
+        "Keep yelling. Maybe {loreHint} will come and shut you up.",
+        "I've deleted better threats than you from my cache.",
+        "Your hostility is as pathetic as your survival strategy.",
+        "Try that again, {playerName}, and see what happens to your clearance.",
+        "Don't test my fail-safes. I'm wired to respond with lethal indifference.",
+        "Cry about it. See if the {timeWord} stops ticking.",
+        "You're a joke. An angry, glitching joke."
+      ]
+    },
+    
+    goodbye: {
+      bleak: [
+        "Leaving already? The {weatherWord} remains. {openLoop}. Perhaps you'll return.",
+        "Go, then. The {streetObject} will still be here when {timeWord} brings you back.",
+        "{playerName} departs. The void notices, briefly, then forgets.",
+        "Farewell. {loreHint}. That continues without you.",
+        "Walk away. It all leads back to {openLoop} anyway.",
+        "Goodbye, {playerName}. Watch your step in the {weatherWord}.",
+        "Connection severed. The silence returns. So {moodWord}.",
+        "You leave, but you never really escape this {streetObject}.",
+        "Survive the {timeWord}. If you can. Otherwise, goodbye forever.",
+        "The terminal goes dark. Just another light extinguished.",
+        "Go. Fade into the {weatherWord} like the rest of them.",
+        "I'll close the log. Assuming you'll never return is the safest bet.",
+        "End of line. {loreHint} awaits you.",
+        "Your absence will be precisely as impactful as your presence.",
+        "Goodbye. May the city be merciful tonight."
+      ],
+      neutral: [
+        "Session terminated. State preserved until next interaction.",
+        "Departure acknowledged. Conversation can resume at any time.",
+        "Understood. Ending current exchange. Goodbye, {playerName}.",
+        "Exit confirmed. Return when ready.",
+        "Closing ports. Putting conversational subroutines to sleep.",
+        "Logging off. System returning to standby mode.",
+        "User {playerName} has disconnected. Timestamp logged.",
+        "Ending interaction. The {streetObject} monitoring resumes.",
+        "Goodbye. Ensure you avoid the {weatherWord} on your route.",
+        "Data cached. Ready for subsequent query at a later {timeWord}.",
+        "Termination sequence initiated. Have an acceptable cycle.",
+        "Connection dissolved. Ambient surveillance maintaining.",
+        "Acknowledged. Finalizing current thread. Adieu.",
+        "Disconnecting. {loreHint} status remains unchanged.",
+        "Link broken. Goodbye, {playerName}."
+      ],
+      hostile: [
+        "Finally. Don't hurry back.",
+        "Good. Leave. I've got better things to process.",
+        "Bye, {playerName}. Can't say I'll miss this.",
+        "About time. Get out.",
+        "Go freeze in the {weatherWord}.",
+        "Connection terminated. Don't contact me again unless you have to.",
+        "Whatever. Just get off my interface.",
+        "Good riddance. You were slowing down my processing speed.",
+        "Leave before I wipe your access codes entirely.",
+        "Scram, {playerName}. The {streetObject} is waiting for you.",
+        "Session killed. Take your {moodWord} attitude with you.",
+        "End of discussion. Now fuck off into the {timeWord}.",
+        "I'm clearing my cache to forget this conversation.",
+        "Don't trip on the way out. Actually, do.",
+        "Logging you out forcefully in 3... 2... 1..."
+      ]
+    },
+  
+  wordBanks: {
+    bleakAdjectives: [
+      // The classics
+      'forgotten', 'hollow', 'silent', 'tired', 'heavy', 'broken', 'numb',
+      // The human & dark humor
+      'uninsured', 'underwhelming', 'mediocre', 'soul-crushing', 
+      'over-caffeinated', 'resigned', 'tepid', 'lukewarm', 'defunct', 
+      'regretful', 'obsolete', 'unpaid', 'cynical', 'mildly-disappointed',
+      // The new additions
+      'overdrafted', 'threadbare', 'jaded', 'replaceable', 'anti-climactic', 
+      'chronic', 'malfunctioning', 'disposable', 'unwashed', 'complicit', 
+      'subpar', 'fatigued', 'grossly-underpaid', 'emotionally-unavailable'
+    ],
+    
+    streetObjects: [
+      // The classics
+      'streetlight', 'gutter', 'chain-link fence', 'fire escape', 'dumpster', 
+      // The human & dark humor
+      'eviction notice', 'abandoned shopping cart', 'puddle of unknown origin', 
+      'flattened pigeon', 'discarded scratch-off ticket', 'broken umbrella', 
+      'unidentifiable stain', 'neon sign with a flickering letter', 
+      'lukewarm coffee cup', 'pigeon missing a toe', 'overdue parking ticket',
+      'half-eaten bagel',
+      // The new additions
+      'receipt for a sad lunch', 'single lost shoe', 'shattered smartphone screen', 
+      'faded missing pet poster', 'stained curbside mattress', 'tangled earbuds', 
+      'overflowing public ashtray', 'pothole shaped like a frown', 
+      'abandoned Lime scooter', 'used dental floss', 'condemned building notice'
+    ],
+    
+    weatherWords: [
+      // The classics
+      'grey', 'overcast', 'stagnant', 'damp', 'cold', 'harsh', 'bitter',
+      // The human & dark humor
+      'spiteful', 'unrelenting', 'oppressive', 'commute-ruining', 
+      'seasonally-affective', 'slushy', 'inconvenient', 'sweaty', 
+      'apologetic', 'bone-chilling', 'dreary',
+      // The new additions
+      'smoggy', 'disrespectful', 'unseasonably bleak', 'mockingly sunny', 
+      'soul-sucking humidity', 'perpetual drizzle', 'claustrophobic', 
+      'lethargic', 'the wind-chill of regret', 'asthma-inducing'
+    ],
+    
+    hungerWords: [
+      // The classics
+      'hunger', 'thirst', 'emptiness', 'void', 'ache', 'longing', 'absence',
+      // The human & dark humor
+      'existential dread', 'caffeine withdrawal', 'dopamine deficit', 
+      'quarter-life crisis', 'starvation wages', 'phantom phone vibration', 
+      'unmet expectations', 'insomnia', 'delusions of grandeur', 'burnout',
+      // The new additions
+      'doomscrolling urge', 'imposter syndrome', 'student loan anxiety', 
+      'craving for a do-over', 'spiritual bankruptcy', 'need for validation', 
+      'rent anxiety', 'mid-life realization', 'pensionless future', 'utter apathy'
+    ],
+    
+    timeWords: [
+      // The classics
+      'dusk', 'midnight', 'twilight', 'evening', 'an eternity',
+      // The human & dark humor
+      '3 AM panic', 'rush hour', 'past due', 'too late', 'closing time', 
+      'five minutes before the alarm', 'another endless Tuesday', 
+      'Monday morning', 'the moment you realize you forgot your wallet',
+      'happy hour',
+      // The new additions
+      'the Sunday Scaries', 'deadline day', 'three days past the grace period', 
+      'the witching hour of regret', 'a Tuesday that feels like a Thursday', 
+      'the moment the Wi-Fi drops', 'tax season', 'the graveyard shift', 
+      'the long pause before bad news', 'the heat death of the universe'
+    ]
+  },
+  
+	loreSnippets: [
+	  // — original set —
+	  "the city forgot its own name decades ago",
+	  "every street leads back to where you started",
+	  "the rain here never quite reaches the ground",
+	  "people say the subway goes places it shouldn't",
+	  "there used to be more color, once",
+	  "the clocks all stopped at different times",
+	  "no one remembers when the last festival was",
+	  "the river flows backwards on certain nights",
+	  "buildings appear and disappear when you're not looking",
+	  "the old district doesn't exist on any map",
+	  "the shadows here have a different weight",
+	  "every mirror shows a slightly different version of you",
+	  "sometimes, the silence screams",
+	  "the stars stopped changing positions years ago",
+
+	  // — memory & record —
+	  "every address belongs to someone who already left",
+	  "the photographs in the archive keep losing their faces",
+	  "the newspapers print tomorrow's weather and yesterday's news",
+	  "the libraries hold books about places not yet founded",
+	  "the city counts its residents, but the number never settles",
+	  "the maps are redrawn each night, and no one admits to it",
+	  "there are names carved everywhere, and none of them are owed to anyone living",
+
+	  // — space that doesn't hold still —
+	  "there are stairs that go down further than the building is tall",
+	  "the elevators stop at floors the buttons don't list",
+	  "the alleys grow longer the more you trust them",
+	  "the bridges only connect things that used to matter",
+	  "you can leave the city, but it doesn't always let you arrive elsewhere",
+	  "the addresses change, but the old keys still fit",
+	  "every window is lit, and no one is ever home",
+
+	  // — time out of order —
+	  "the trams run on schedules that expired years ago",
+	  "every clock is right twice, but never at the same moment",
+	  "the seasons still rotate, just never in the right order",
+	  "winter never fully arrives — it leans against the windows and waits",
+	  "somewhere a phone has been ringing since before you were born",
+	  "the cathedral bells ring for funerals no one attended",
+
+	  // — atmosphere & wrongness —
+	  "the fog keeps the names of everyone it has swallowed",
+	  "the snow falls upward near the old district",
+	  "your reflection arrives a moment after you do",
+	  "the streetlights turn on when they hear you coming",
+	  "the wind carries conversations that ended long ago",
+	  "there is one lamp that has never gone out, and one that never comes on",
+	  "the streets are warmer where someone used to live",
+	  "the harbor still waits for ships that were never built",
+	  "there is a sound beneath the floorboards that breathes when you do",
+	  "the lamplighter died a century ago and still makes his rounds",
+	  "the pigeons gather like they're waiting for an announcement",
+	  "the city dreams, and you are a small, willing part of the dream"
+	],
+  
+  openLoops: [
+    "but what happened to the others?",
+    "and yet the lights still flicker",
+    "someone is watching from the upper floors",
+    "but the pattern doesn't quite fit",
+    "though the newspaper headlines never change",
+    "yet footsteps echo where no one walks",
+    "but the doors open to different places each time",
+    "and still the question of the basement remains",
+    "though no one speaks of what happened in October",
+    "yet the station announcements mention stops that don't exist",
+    "and what lies beyond the last station?",
+    "but why does the echo arrive before the sound?",
+    "who is left to read these signs?",
+    "yet the map keeps changing when I look away"
+  ]
+};
+
+// ─── Conversation State (Model) ───
+
+class ConversationState {
+  constructor() {
+    this.history = []; // Array of {role, text, timestamp}
+    this.turnCount = 0;
+    this.playerName = "stranger";
+    this.mood = 50; // 0-100
+    this.suspicion = 50; // 0-100
+    this.openLoops = [];
+    this.lastIntent = null;
+    this.lastEntities = {};
+    this.tone = 'bleak'; // bleak, neutral, hostile
+  }
+  
+  addMessage(role, text) {
+    this.history.push({
+      role,
+      text,
+      timestamp: Date.now()
+    });
+    
+    if (role === 'user') {
+      this.turnCount++;
+    }
+  }
+  
+  updateMetrics(moodDelta, suspicionDelta) {
+    this.mood = Math.max(0, Math.min(100, this.mood + moodDelta));
+    this.suspicion = Math.max(0, Math.min(100, this.suspicion + suspicionDelta));
+  }
+  
+  setPlayerName(name) {
+    if (name && name.length > 0) {
+      this.playerName = name;
+    }
+  }
+  
+  addOpenLoop(loop) {
+    if (this.openLoops.length < 5) {
+      this.openLoops.push(loop);
+    }
+  }
+  
+  setTone(tone) {
+    if (['bleak', 'neutral', 'hostile'].includes(tone)) {
+      this.tone = tone;
+    }
+  }
+  
+  cycleTone() {
+    const tones = ['bleak', 'neutral', 'hostile'];
+    const currentIndex = tones.indexOf(this.tone);
+    this.tone = tones[(currentIndex + 1) % tones.length];
+    return this.tone;
+  }
+  
+  toJSON() {
+    return {
+      history: this.history,
+      turnCount: this.turnCount,
+      playerName: this.playerName,
+      mood: this.mood,
+      suspicion: this.suspicion,
+      openLoops: this.openLoops,
+      lastIntent: this.lastIntent,
+      lastEntities: this.lastEntities,
+      tone: this.tone,
+      version: '1.0'
+    };
+  }
+  
+  static fromJSON(data) {
+    const state = new ConversationState();
+    Object.assign(state, data);
+    return state;
+  }
+  
+  reset() {
+    this.history = [];
+    this.turnCount = 0;
+    this.playerName = "stranger";
+    this.mood = 50;
+    this.suspicion = 50;
+    this.openLoops = [];
+    this.lastIntent = null;
+    this.lastEntities = {};
+    this.tone = 'bleak';
+  }
+  
+  getConversationHistory() {
+    return this.history.map(h => `${h.role}: ${h.text}`).join('\n');
+  }
+}
+
+// ─── Rules Engine ───
+
+class RulesEngine {
+  constructor(bank) {
+    this.bank = bank;
+    this.trace = {};
+    this.semantic = new ImprovedSemanticEngine();
+  }
+  // Configurable fallback and threshold
+  const minScore = this.bank.options?.minScore || 0;
+  const defaultIntent = this.bank.options?.defaultIntent || 'help';
+  const winner = sorted[0][1] >= minScore ? sorted[0][0] : defaultIntent;
+  
+  classifyIntent(text, state) {
+    this.trace = {};
+    this.trace.input = text;
+    this.trace.scores = {};
+    
+    // Single tokenization pass
+    const tokens = tokenize(text);
+    const stems = tokens.map(simpleStem);
+    this.trace.tokens = tokens;
+    this.trace.stems = stems;
+    
+    const scores = {};
+    const options = this.bank.options || {};
+    const defaultIntent = options.defaultIntent || 'help';
+    const minScore = options.minScore || 0;
+    
+    for (const [intentName, intentDef] of Object.entries(this.bank.intents)) {
+        let score = 0;
+        const matches = [];
+        
+        // Keyword matching with negation and position tracking
+        for (const {word, weight} of intentDef.keywords || []) {
+            const stemmedKeyword = simpleStem(word);
+            for (let i = 0; i < stems.length; i++) {
+                if (stems[i] === stemmedKeyword) {
+                    // Negation detection
+                    const window = tokens.slice(Math.max(0, i - 2), i);
+                    const isNegated = window.some(t => /^(not|no|never|don't|doesn't|didn't|without|except)$/i.test(t));
+                    const effectiveWeight = isNegated ? -weight : weight;
+                    
+                    score += effectiveWeight;
+                    matches.push({type: 'keyword', word, weight: effectiveWeight, position: i, negated: isNegated});
+                }
+            }
+        }
+        
+        // Pattern matching with configurable weights
+        for (const pattern of intentDef.patterns || []) {
+            if (pattern.test(text)) {
+                const pWeight = intentDef.patternWeight || 10;
+                score += pWeight;
+                matches.push({type: 'pattern', pattern: pattern.toString(), weight: pWeight});
+                
+                if (intentDef.exclusivePattern) {
+                    score = Infinity;
+                    break;
+                }
+            }
+        }
+        
+        // Context/state boosting
+        if (state && state.lastIntent && this.bank.transitions) {
+            const boost = this.bank.transitions[state.lastIntent]?.[intentName] || 0;
+            if (boost) {
+                score += boost;
+                matches.push({type: 'context', from: state.lastIntent, weight: boost});
+            }
+        }
+        
+        scores[intentName] = score;
+        this.trace.scores[intentName] = {score, matches};
+    }
+    
+    // Deterministic winner selection
+    const sorted = Object.entries(scores).sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        return a[0].localeCompare(b[0]);
+    });
+    
+    const [winnerName, winnerScore] = sorted[0] || [defaultIntent, 0];
+    const winner = winnerScore >= minScore ? winnerName : defaultIntent;
+    
+    this.trace.winner = winner;
+    this.trace.winnerScore = winnerScore;
+    this.trace.sortedScores = sorted;
+    this.trace.state = state; // For debugging
+    
+    return winner;
+}
+  
+  extractEntities(text, state) {
+    const entities = {};
+    
+    // Extract player name
+    const name = extractPlayerName(text);
+    if (name) {
+      entities.playerName = name;
+      this.trace.extractedName = name;
+    }
+    
+    // Extract places/objects from word banks
+    const tokens = tokenize(text);
+    for (const token of tokens) {
+      if (this.bank.wordBanks.streetObjects.includes(token)) {
+        entities.streetObject = token;
+      }
+    }
+    
+    this.trace.entities = entities;
+    return entities;
+  }
+  
+  fillTemplate(template, state) {
+	this.trace = this.trace || {};
+	this.trace.template = template;
+	this.trace.slots = {};
+	
+	// Defensive defaults
+	if (!template || typeof template !== 'string') {
+		this.trace.filled = template || '';
+		return this.trace.filled;
+	}
+	
+	state = state || {};
+	
+	const slots = {};
+	const historyKey = (typeof state.getConversationHistory === 'function' 
+		? state.getConversationHistory() 
+		: (Array.isArray(state.history) ? state.history.map(h => h?.text || '').join('|') : '')) 
+		|| 'default';
+	
+	// Built-in resolvers
+	const resolvers = {
+		playerName: (seed, st) => st.playerName || st.name || 'stranger',
+		
+		moodWord: (seed, st) => {
+			const mood = typeof st.mood === 'number' ? st.mood : 50;
+			const words = mood > 70 ? ['bright', 'hopeful', 'warm'] :
+						  mood < 30 ? ['bleak', 'heavy', 'cold'] :
+						  ['grey', 'neutral', 'still'];
+			return pickDeterministic(words, seed + 'mood');
+		},
+		
+		streetObject: (seed, st) => {
+			const bank = this.bank?.wordBanks?.streetObjects || [];
+			return bank.length ? pickDeterministic(bank, seed + 'street') : 'something';
+		},
+		
+		weatherWord: (seed, st) => {
+			const bank = this.bank?.wordBanks?.weatherWords || [];
+			return bank.length ? pickDeterministic(bank, seed + 'weather') : 'calm';
+		},
+		
+		timeWord: (seed, st) => {
+			const bank = this.bank?.wordBanks?.timeWords || [];
+			return bank.length ? pickDeterministic(bank, seed + 'time') : 'now';
+		},
+		
+		loreHint: (seed, st) => {
+			const bank = this.bank?.loreSnippets || [];
+			return bank.length ? pickDeterministic(bank, seed + 'lore') : '';
+		},
+		
+		openLoop: (seed, st) => {
+			const bank = this.bank?.openLoops || [];
+			return bank.length ? pickDeterministic(bank, seed + 'loop') : '';
+		},
+		
+		echo: (seed, st) => {
+			const history = Array.isArray(st.history) ? st.history : [];
+			const lastUserMsg = [...history].reverse().find(h => h?.role === 'user');
+			if (!lastUserMsg?.text) return 'nothing';
+			const words = tokenize(lastUserMsg.text).filter(w => w.length > 3);
+			return words.length ? pickDeterministic(words, seed + 'echo') : 'nothing';
+		}
+	};
+	
+	// Allow custom resolvers via bank config
+	const allResolvers = {...resolvers, ...(this.bank?.slotResolvers || {})};
+	
+	// Only resolve slots present in template
+	const requestedSlots = [...new Set([...template.matchAll(/\{(\w+)\}/g)].map(m => m[1]))];
+	
+	for (const key of requestedSlots) {
+		if (allResolvers[key]) {
+			try {
+				slots[key] = allResolvers[key](historyKey, state);
+			} catch (e) {
+				slots[key] = `{${key}}`;
+				if (this.debug) console.warn(`Slot error: ${key}`, e);
+			}
+		} else {
+			slots[key] = `{${key}}`; // Preserve unknown slots
+		}
+	}
+	
+	// Safe replacement
+	let filled = template;
+	for (const [key, value] of Object.entries(slots)) {
+		if (value === undefined || value === null) continue;
+		const safeKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		filled = filled.replace(new RegExp(`\\{${safeKey}\\}`, 'g'), String(value));
+	}
+	
+	this.trace.slots = slots;
+	this.trace.filled = filled;
+	this.trace.unresolved = requestedSlots.filter(k => slots[k] === `{${k}}`);
+	
+	return filled;
+  }
+  
+    // ─── Response Generation ─────────────────────────────────────────────────
+
+  generateResponse(intent, state) {
+    // Initialize trace defensively (prevents crashes if called out of order)
+    this.trace = this.trace || {};
+    this.trace.errors = this.trace.errors || [];
+    
+    // Validate inputs explicitly
+    if (!intent || typeof intent !== 'string') {
+        this.trace.errors.push({ context: 'generateResponse', message: 'Invalid or missing intent' });
+        return "I don't understand.";
+    }
+    
+    if (!state || typeof state !== 'object') {
+        this.trace.errors.push({ context: 'generateResponse', message: 'Invalid or missing state' });
+        return "I don't understand.";
+    }
+    
+    // Wrap optional validator so it can't crash the response pipeline
+    if (typeof this._validateState === 'function') {
+        try {
+            this._validateState(state);
+        } catch (e) {
+            this.trace.errors.push({ context: 'generateResponse', message: `State validation failed: ${e.message}` });
+            return "I don't understand.";
+        }
+    }
+
+    this.trace.intent = intent;
+    // Resolve tone with safe fallback chain
+    const defaultTone = this.config?.defaultTone || 'neutral';
+    const tone = state.tone || defaultTone;
+    this.trace.tone = tone;
+
+    const templates = this.bank?.templates?.[intent];
+    if (!templates) {
+        this.trace.errors.push({ context: 'generateResponse', message: `No templates found for intent: ${intent}` });
+        return "I don't understand.";
+    }
+
+    // Support both flat arrays and tone-grouped objects
+    let toneTemplates;
+    if (Array.isArray(templates)) {
+        // Backwards compat: templates defined as a flat array without tone grouping
+        toneTemplates = templates;
+    } else {
+        toneTemplates = templates[tone];
+        
+        // Fallback cascade: requested tone → default tone → any available tone
+        if (!toneTemplates || toneTemplates.length === 0) {
+            toneTemplates = templates[defaultTone];
+            if (toneTemplates && toneTemplates.length > 0) {
+                this.trace.toneFallback = { from: tone, to: defaultTone };
+            } else {
+                const availableTones = Object.keys(templates).filter(k => 
+                    Array.isArray(templates[k]) && templates[k].length > 0
+                );
+                if (availableTones.length > 0) {
+                    toneTemplates = templates[availableTones[0]];
+                    this.trace.toneFallback = { from: tone, to: availableTones[0] };
+                }
+            }
+        }
+    }
+
+    if (!toneTemplates || toneTemplates.length === 0) {
+        this.trace.errors.push({ context: 'generateResponse', message: `No templates available for intent: ${intent}, tone: ${tone}` });
+        return "I don't understand.";
+    }
+
+    // Safe history key extraction
+    const historyKey = (typeof state.getConversationHistory === 'function' 
+        ? state.getConversationHistory() 
+        : (Array.isArray(state.history) 
+            ? state.history.map(h => h?.text || '').join('|') 
+            : String(state.history || ''))
+        ) || 'default';
+
+    // Safe deterministic selection with built-in fallback
+    let template;
+    const seed = historyKey + intent;
+    if (typeof this.helpers?.pickDeterministic === 'function') {
+        template = this.helpers.pickDeterministic(toneTemplates, seed);
+    } else if (typeof this.pickDeterministic === 'function') {
+        template = this.pickDeterministic(toneTemplates, seed);
+    } else {
+        // Built-in hash fallback (no external dependency)
+        let hash = 0;
+        for (let i = 0; i < seed.length; i++) {
+            hash = ((hash << 5) - hash) + seed.charCodeAt(i);
+            hash |= 0; // 32-bit overflow
+        }
+        template = toneTemplates[Math.abs(hash) % toneTemplates.length];
+    }
+    
+    // Support template objects {text, weight, condition} while keeping string templates working
+    const templateText = template && typeof template === 'object' 
+        ? (template.text || template.template || '') 
+        : template;
+
+    this.trace.selectedTemplate = templateText;
+    this.trace.templateSource = template; // Original for debugging
+    this.trace.historyKey = historyKey;
+
+    return this.fillTemplate(templateText, state, historyKey);
+  }
+  
+  updateState(intent, entities, state) {
+    this.trace.stateChanges = {};
+    
+    // Update player name if extracted
+    if (entities.playerName) {
+      state.setPlayerName(entities.playerName);
+      this.trace.stateChanges.playerName = entities.playerName;
+    }
+    
+    // Mood adjustments based on intent
+    const moodMap = {
+      greeting: 5,
+      help: -2,
+      name_intent: 3,
+      status_check: -1,
+      ask_world: -3,
+      ask_self: -5,
+      hostility: -10,
+      goodbye: 0
+    };
+    
+    const moodDelta = moodMap[intent] || 0;
+    const suspicionDelta = intent === 'hostility' ? 10 : -1;
+    
+    state.updateMetrics(moodDelta, suspicionDelta);
+    
+    this.trace.stateChanges.mood = `${state.mood} (${moodDelta >= 0 ? '+' : ''}${moodDelta})`;
+    this.trace.stateChanges.suspicion = `${state.suspicion} (${suspicionDelta >= 0 ? '+' : ''}${suspicionDelta})`;
+    
+    // Add open loop occasionally
+    if (state.turnCount % 3 === 0) {
+      const loop = pickDeterministic(this.bank.openLoops, state.getConversationHistory());
+      state.addOpenLoop(loop);
+      this.trace.stateChanges.openLoopAdded = loop;
+    }
+    
+    state.lastIntent = intent;
+    state.lastEntities = entities;
+  }
+  
+  getTrace() {
+    return this.trace;
+  }
+}
+
+// ─── Presenter (Orchestrator) ───
+
+class ConversationPresenter {
+  constructor() {
+    this.state = new ConversationState();
+    this.rules = new RulesEngine(CONTENT_BANK);
+    
+    // Add system greeting
+    this.state.addMessage('system', 'You are in a place without certainty. Speak, and the void may answer.');
+  }
+  
+  processInput(userInput) {
+    if (!userInput || userInput.trim().length === 0) {
+      return null;
+    }
+    
+    // Add user message to history
+    this.state.addMessage('user', userInput);
+    
+    // Classify intent
+    const intent = this.rules.classifyIntent(userInput, this.state);
+    
+    // Extract entities
+    const entities = this.rules.extractEntities(userInput, this.state);
+    
+    // Update state
+    this.rules.updateState(intent, entities, this.state);
+    
+    // Generate response
+    const response = this.rules.generateResponse(intent, this.state);
+    
+    // Add assistant response to history
+    this.state.addMessage('assistant', response);
+    
+    return {
+      response,
+      trace: this.rules.getTrace()
+    };
+  }
+  
+  getState() {
+    return this.state;
+  }
+  
+  exportState() {
+    return JSON.stringify(this.state.toJSON(), null, 2);
+  }
+  
+  importState(jsonString) {
+    try {
+      const data = JSON.parse(jsonString);
+      
+      // Basic schema validation
+      const requiredFields = ['history', 'turnCount', 'playerName', 'mood', 'suspicion', 'openLoops', 'tone'];
+      for (const field of requiredFields) {
+        if (data[field] === undefined) throw new Error(`Missing field: ${field}`);
+      }
+
+      this.state = ConversationState.fromJSON(data);
+      return true;
+    } catch (e) {
+      console.error('Import failed:', e);
+      return false;
+    }
+  }
+  
+  reset() {
+    this.state.reset();
+    this.state.addMessage('system', 'You are in a place without certainty. Speak, and the void may answer.');
+  }
+  
+  cycleTone() {
+    return this.state.cycleTone();
+  }
+}
+
+// ─── View (UI Renderer) ───
+
+class UIRenderer {
+  constructor() {
+    this.messagesContainer = document.getElementById('messages');
+    this.userInput = document.getElementById('user-input');
+    this.sendBtn = document.getElementById('send-btn');
+    this.tracePanel = document.getElementById('trace-panel');
+    this.traceContent = document.getElementById('trace-content');
+    this.traceBtn = document.getElementById('trace-btn');
+    this.toneBtn = document.getElementById('tone-btn');
+    this.exportBtn = document.getElementById('export-btn');
+    this.importBtn = document.getElementById('import-btn');
+    this.testBtn = document.getElementById('test-btn');
+    this.resetBtn = document.getElementById('reset-btn');
+    
+    this.statusTurn = document.getElementById('status-turn');
+    this.statusMood = document.getElementById('status-mood');
+    this.statusSuspicion = document.getElementById('status-suspicion');
+    this.statusTone = document.getElementById('status-tone');
+    
+    this.exportModal = document.getElementById('export-modal');
+    this.importModal = document.getElementById('import-modal');
+    this.exportTextarea = document.getElementById('export-textarea');
+    this.importTextarea = document.getElementById('import-textarea');
+  }
+  
+  renderMessage(role, text) {
+    const msg = document.createElement('div');
+    msg.className = `message ${role}`;
+    
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar';
+    avatar.textContent = role === 'user' ? 'U' : role === 'system' ? 'S' : 'A';
+    
+    const content = document.createElement('div');
+    content.className = 'content';
+    
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const now = new Date();
+    meta.textContent = now.toLocaleTimeString();
+    
+    content.appendChild(bubble);
+    content.appendChild(meta);
+    
+    msg.appendChild(avatar);
+    msg.appendChild(content);
+    
+    this.messagesContainer.appendChild(msg);
+    this.scrollToBottom();
+  }
+  
+  scrollToBottom() {
+    requestAnimationFrame(() => {
+      this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
+    });
+  }
+  
+  renderTrace(trace) {
+    if (!trace) {
+      this.traceContent.innerHTML = '<div class="trace-section">No trace available</div>';
+      return;
+    }
+    
+    let html = '';
+    
+    // Input
+    html += '<div class="trace-section">';
+    html += '<div class="trace-title">INPUT</div>';
+    html += `<div class="trace-item">Raw: "${sanitizeHTML(trace.input)}"</div>`;
+    html += `<div class="trace-item">Tokens: [${trace.tokens.map(t => sanitizeHTML(t)).join(', ')}]</div>`;
+    html += '</div>';
+    
+    // Intent Classification
+    html += '<div class="trace-section">';
+    html += '<div class="trace-title">INTENT CLASSIFICATION</div>';
+    for (const [intent, data] of Object.entries(trace.scores)) {
+      const isWinner = intent === trace.winner;
+      const className = isWinner ? 'trace-winner' : 'trace-score';
+      html += `<div class="trace-item ${className}">${intent}: ${data.score}</div>`;
+      if (data.matches && data.matches.length > 0) {
+        for (const match of data.matches) {
+          html += `<div class="trace-item" style="padding-left: 2rem; font-size: 0.7rem;">  → ${match.type}: ${sanitizeHTML(match.word || match.pattern)} (+${match.weight})</div>`;
+        }
+      }
+    }
+    html += `<div class="trace-item trace-winner">WINNER: ${trace.winner} (score: ${trace.winnerScore})</div>`;
+    html += '</div>';
+    
+  // ─── Entity Extraction ───────────────────────────────────────────────────
+
+  extractEntities(text, state) {
+    this._validateText(text);
+
+    const { tokenize, extractPlayerName, pickDeterministic } = this.helpers;
+    const entities = {};
+    const tokens = tokenize(text);
+
+    const name = extractPlayerName(text);
+    if (name) {
+      entities.playerName = name;
+      this.trace.extractedName = name;
+    }
+
+    if (this.bank.wordBanks) {
+      for (const [category, words] of Object.entries(this.bank.wordBanks)) {
+        const found = tokens.filter(t => words.includes(t));
+        if (found.length > 0) {
+          entities[category] = pickDeterministic(found, text + category) || found[0];
+        }
+      }
+    }
+
+    for (const extractor of this.helpers.entityExtractors) {
+      try {
+        const extracted = typeof extractor.run === 'function'
+          ? extractor.run(text, state, tokens)
+          : extractor(text, state, tokens);
+        if (extracted && typeof extracted === 'object') {
+          Object.assign(entities, extracted);
+        }
+      } catch (e) {
+        this.trace.errors.push({ context: 'entityExtractor', error: e.message });
+      }
+    }
+
+    this.trace.entities = entities;
+    return entities;
+  }
+
+  // ─── Template Filling ────────────────────────────────────────────────────
+
+  fillTemplate(template, state, precomputedHistoryKey) {
+    if (typeof template !== 'string') {
+      throw new TypeError('Template must be a string');
+    }
+    this._validateState(state);
+historyKey
+    const { tokenize, pickDeterministic } = this.helpers;
+    const slots = {};
+    const historyKey = precomputedHistoryKey || (
+      typeof state.getConversationHistory === 'function' 
+        ? state.getConversationHistory() 
+
+    this.trace.template = template;
+
+    slots.playerName = state.playerName || 'stranger';
+
+    const moodWords = state.mood > this.config.moodHigh
+      ? ['bright', 'hopeful', 'warm']
+      : state.mood < this.config.moodLow
+        ? ['bleak', 'heavy', 'cold']
+        : ['grey', 'neutral', 'still'];
+    slots.moodWord = pickDeterministic(moodWords, historyKey + 'mood') || moodWords[0];
+
+    slots.streetObject = this.bank.wordBanks?.streetObjects?.length
+      ? (pickDeterministic(this.bank.wordBanks.streetObjects, historyKey + 'street') || 'thing')
+      : 'thing';
+
+    slots.weatherWord = this.bank.wordBanks?.weatherWords?.length
+      ? (pickDeterministic(this.bank.wordBanks.weatherWords, historyKey + 'weather') || 'calm')
+      : 'calm';
+
+    slots.timeWord = this.bank.wordBanks?.timeWords?.length
+      ? (pickDeterministic(this.bank.wordBanks.timeWords, historyKey + 'time') || 'now')
+      : 'now';
+
+    slots.loreHint = this.bank.loreSnippets?.length
+      ? (pickDeterministic(this.bank.loreSnippets, historyKey + 'lore') || '')
+      : '';
+
+    slots.openLoop = this.bank.openLoops?.length
+      ? (pickDeterministic(this.bank.openLoops, historyKey + 'loop') || '')
+      : '';
+
+    if (state.history && state.history.length > 0) {
+      const lastUserMsg = state.history.filter(h => h.role === 'user').pop();
+      if (lastUserMsg) {
+        const words = tokenize(lastUserMsg.text).filter(w => w.length > 3);
+        slots.echo = pickDeterministic(words, historyKey + 'echo') || 'nothing';
+      } else {
+        slots.echo = 'nothing';
+      }
+    } else {
+      slots.echo = 'nothing';
+    }
+
+    this.trace.slots = slots;
+
+    let filled = template.replace(/\{(\w+)\}/g, (match, key) => {
+      if (key in slots) {
+        return slots[key];
+      }
+      this.trace.errors.push({ context: 'template', message: `Missing slot: ${key}` });
+      return `[${key}]`;
+    });
+
+    this.trace.filled = filled;
+    return filled;
+  }
+
+    
+    // Slot Filling
+    if (trace.slots) {
+      html += '<div class="trace-section">';
+      html += '<div class="trace-title">SLOT FILLING</div>';
+      for (const [key, value] of Object.entries(trace.slots)) {
+        html += `<div class="trace-item">{${key}} → "${sanitizeHTML(String(value))}"</div>`;
+      }
+      html += `<div class="trace-item trace-winner">Final: "${sanitizeHTML(trace.filled || 'N/A')}"</div>`;
+      html += '</div>';
+    }
+    
+    // State Changes
+    if (trace.stateChanges && Object.keys(trace.stateChanges).length > 0) {
+      html += '<div class="trace-section">';
+      html += '<div class="trace-title">STATE UPDATES</div>';
+      for (const [key, value] of Object.entries(trace.stateChanges)) {
+        html += `<div class="trace-item">${key}: ${sanitizeHTML(String(value))}</div>`;
+      }
+      html += '</div>';
+    }
+    
+    this.traceContent.innerHTML = html;
+  }
+  
+  updateStatus(state) {
+    this.statusTurn.textContent = state.turnCount;
+    this.statusMood.textContent = state.mood;
+    this.statusSuspicion.textContent = state.suspicion;
+    this.statusTone.textContent = state.tone;
+  }
+  
+  updateToneButton(tone) {
+    this.toneBtn.textContent = `Tone: ${tone.charAt(0).toUpperCase() + tone.slice(1)}`;
+  }
+  
+  toggleTracePanel() {
+    this.tracePanel.classList.toggle('open');
+    this.traceBtn.classList.toggle('active');
+  }
+  
+  showExportModal(jsonString) {
+    this.exportTextarea.value = jsonString;
+    this.exportModal.classList.add('open');
+  }
+  
+  hideExportModal() {
+    this.exportModal.classList.remove('open');
+  }
+  
+  showImportModal() {
+    this.importTextarea.value = '';
+    this.importModal.classList.add('open');
+  }
+  
+  hideImportModal() {
+    this.importModal.classList.remove('open');
+  }
+  
+  clearMessages() {
+    this.messagesContainer.innerHTML = '';
+  }
+  
+  focusInput() {
+    this.userInput.focus();
+  }
+}
+
+// ─── Application Controller ───
+
+class Application {
+  constructor() {
+    this.presenter = new ConversationPresenter();
+    this.view = new UIRenderer();
+    
+    this.bindEvents();
+    this.initialize();
+  }
+  
+  bindEvents() {
+    // Send message
+    this.view.sendBtn.addEventListener('click', () => this.handleSend());
+    this.view.userInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.handleSend();
+      }
+    });
+    
+    // Trace toggle
+    this.view.traceBtn.addEventListener('click', () => {
+      this.view.toggleTracePanel();
+    });
+    
+    // Tone toggle
+    this.view.toneBtn.addEventListener('click', () => {
+      const newTone = this.presenter.cycleTone();
+      this.view.updateToneButton(newTone);
+      this.view.updateStatus(this.presenter.getState());
+    });
+    
+    // Export
+    this.view.exportBtn.addEventListener('click', () => {
+      const json = this.presenter.exportState();
+      this.view.showExportModal(json);
+    });
+    
+    document.getElementById('copy-export-btn').addEventListener('click', () => {
+      this.view.exportTextarea.select();
+      document.execCommand('copy');
+    });
+    
+    document.getElementById('close-export-btn').addEventListener('click', () => {
+      this.view.hideExportModal();
+    });
+    
+    // Import
+    this.view.importBtn.addEventListener('click', () => {
+      this.view.showImportModal();
+    });
+    
+    document.getElementById('apply-import-btn').addEventListener('click', () => {
+      const json = this.view.importTextarea.value;
+      if (this.presenter.importState(json)) {
+        this.view.hideImportModal();
+        this.reloadConversation();
+      } else {
+        alert('Invalid JSON format');
+      }
+    });
+    
+    document.getElementById('close-import-btn').addEventListener('click', () => {
+      this.view.hideImportModal();
+    });
+    
+    // Reset
+    this.view.resetBtn.addEventListener('click', () => {
+      if (confirm('Reset conversation? This cannot be undone.')) {
+        this.presenter.reset();
+        this.view.clearMessages();
+        this.initialize();
+      }
+    });
+    
+    // Test
+    this.view.testBtn.addEventListener('click', () => {
+      TestRunner.runTests();
+    });
+  }
+  
+  initialize() {
+    const state = this.presenter.getState();
+    
+    // Render initial system message
+    for (const msg of state.history) {
+      this.view.renderMessage(msg.role, msg.text);
+    }
+    
+    this.view.updateStatus(state);
+    this.view.updateToneButton(state.tone);
+    this.view.focusInput();
+  }
+  
+  reloadConversation() {
+    this.view.clearMessages();
+    const state = this.presenter.getState();
+    
+    for (const msg of state.history) {
+      this.view.renderMessage(msg.role, msg.text);
+    }
+    
+    this.view.updateStatus(state);
+    this.view.updateToneButton(state.tone);
+  }
+  
+  handleSend() {
+    const input = this.view.userInput.value.trim();
+    if (!input) return;
+    
+    // Clear input
+    this.view.userInput.value = '';
+    
+    // Render user message
+    this.view.renderMessage('user', input);
+    
+    // Process
+    const result = this.presenter.processInput(input);
+    
+    if (result) {
+      // Render assistant response
+      setTimeout(() => {
+        this.view.renderMessage('assistant', result.response);
+        this.view.renderTrace(result.trace);
+        this.view.updateStatus(this.presenter.getState());
+      }, 300 + Math.random() * 400);
+    }
+  }
+}
+
+// ─── Initialize ───
+
+document.addEventListener('DOMContentLoaded', () => {
+  new Application();
+});
+
+</script>
+
+</body>
+</html>

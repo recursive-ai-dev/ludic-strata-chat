@@ -1,0 +1,11 @@
+# Dependencies
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Project artifacts
+__pycache__/
+*.log
+.gemini/
