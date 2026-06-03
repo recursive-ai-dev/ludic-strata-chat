@@ -1996,71 +1996,126 @@ class UIRenderer {
 
   // ─── Template Filling ────────────────────────────────────────────────────
 
-  fillTemplate(template, state, precomputedHistoryKey) {
+  fillTemplate(template, state, historyKey) {
+    // 1. Defensive trace initialization
+    this.trace = this.trace || {};
+    this.trace.errors = this.trace.errors || [];
+    
+    // 2. Soft validation instead of throwing
     if (typeof template !== 'string') {
-      throw new TypeError('Template must be a string');
+        this.trace.errors.push({ context: 'fillTemplate', message: 'Template must be a string' });
+        return String(template || '');
     }
-    this._validateState(state);
-historyKey
-    const { tokenize, pickDeterministic } = this.helpers;
-    const slots = {};
-    const historyKey = precomputedHistoryKey || (
-      typeof state.getConversationHistory === 'function' 
-        ? state.getConversationHistory() 
-
+    
+    // 3. Guard _validateState so it can't kill the pipeline
+    if (typeof this._validateState === 'function') {
+        try {
+            this._validateState(state);
+        } catch (e) {
+            this.trace.errors.push({ context: 'fillTemplate', message: `State validation failed: ${e.message}` });
+            return template;
+        }
+    }
+    
+    // 4. Safe helper access
+    const tokenize = this.helpers?.tokenize;
+    const pickDeterministic = this.helpers?.pickDeterministic;
+    if (typeof tokenize !== 'function' || typeof pickDeterministic !== 'function') {
+        this.trace.errors.push({ context: 'fillTemplate', message: 'Missing required helpers' });
+        return template;
+    }
+    
+    // 5. Safe defaults for config and history key
+    const moodHigh = this.config?.moodHigh ?? 70;
+    const moodLow = this.config?.moodLow ?? 30;
+    const seed = String(historyKey || 'default');
+    
     this.trace.template = template;
-
-    slots.playerName = state.playerName || 'stranger';
-
-    const moodWords = state.mood > this.config.moodHigh
-      ? ['bright', 'hopeful', 'warm']
-      : state.mood < this.config.moodLow
-        ? ['bleak', 'heavy', 'cold']
-        : ['grey', 'neutral', 'still'];
-    slots.moodWord = pickDeterministic(moodWords, historyKey + 'mood') || moodWords[0];
-
-    slots.streetObject = this.bank.wordBanks?.streetObjects?.length
-      ? (pickDeterministic(this.bank.wordBanks.streetObjects, historyKey + 'street') || 'thing')
-      : 'thing';
-
-    slots.weatherWord = this.bank.wordBanks?.weatherWords?.length
-      ? (pickDeterministic(this.bank.wordBanks.weatherWords, historyKey + 'weather') || 'calm')
-      : 'calm';
-
-    slots.timeWord = this.bank.wordBanks?.timeWords?.length
-      ? (pickDeterministic(this.bank.wordBanks.timeWords, historyKey + 'time') || 'now')
-      : 'now';
-
-    slots.loreHint = this.bank.loreSnippets?.length
-      ? (pickDeterministic(this.bank.loreSnippets, historyKey + 'lore') || '')
-      : '';
-
-    slots.openLoop = this.bank.openLoops?.length
-      ? (pickDeterministic(this.bank.openLoops, historyKey + 'loop') || '')
-      : '';
-
-    if (state.history && state.history.length > 0) {
-      const lastUserMsg = state.history.filter(h => h.role === 'user').pop();
-      if (lastUserMsg) {
-        const words = tokenize(lastUserMsg.text).filter(w => w.length > 3);
-        slots.echo = pickDeterministic(words, historyKey + 'echo') || 'nothing';
-      } else {
-        slots.echo = 'nothing';
-      }
-    } else {
-      slots.echo = 'nothing';
+    
+    // 6. Lazy slot resolution — only compute slots actually used in the template
+    const requestedSlots = new Set([...template.matchAll(/\{(\w+)\}/g)].map(m => m[1]));
+    const slots = {};
+    
+    if (requestedSlots.has('playerName')) {
+        slots.playerName = state?.playerName || 'stranger';
     }
-
+    
+    if (requestedSlots.has('moodWord')) {
+        const mood = typeof state?.mood === 'number' ? state.mood : 50;
+        const moodWords = mood > moodHigh
+            ? ['bright', 'hopeful', 'warm']
+            : mood < moodLow
+                ? ['bleak', 'heavy', 'cold']
+                : ['grey', 'neutral', 'still'];
+        slots.moodWord = pickDeterministic(moodWords, seed + 'mood') || moodWords[0];
+    }
+    
+    if (requestedSlots.has('streetObject')) {
+        const bank = this.bank?.wordBanks?.streetObjects;
+        slots.streetObject = (bank && bank.length)
+            ? (pickDeterministic(bank, seed + 'street') || 'thing')
+            : 'thing';
+    }
+    
+    if (requestedSlots.has('weatherWord')) {
+        const bank = this.bank?.wordBanks?.weatherWords;
+        slots.weatherWord = (bank && bank.length)
+            ? (pickDeterministic(bank, seed + 'weather') || 'calm')
+            : 'calm';
+    }
+    
+    if (requestedSlots.has('timeWord')) {
+        const bank = this.bank?.wordBanks?.timeWords;
+        slots.timeWord = (bank && bank.length)
+            ? (pickDeterministic(bank, seed + 'time') || 'now')
+            : 'now';
+    }
+    
+    if (requestedSlots.has('loreHint')) {
+        const bank = this.bank?.loreSnippets;
+        slots.loreHint = (bank && bank.length)
+            ? (pickDeterministic(bank, seed + 'lore') || '')
+            : '';
+    }
+    
+    if (requestedSlots.has('openLoop')) {
+        const bank = this.bank?.openLoops;
+        slots.openLoop = (bank && bank.length)
+            ? (pickDeterministic(bank, seed + 'loop') || '')
+            : '';
+    }
+    
+    if (requestedSlots.has('echo')) {
+        const history = Array.isArray(state?.history) ? state.history : [];
+        let lastUserMsg = null;
+        // 7. Reverse scan without allocating a filtered array
+        for (let i = history.length - 1; i >= 0; i--) {
+            if (history[i]?.role === 'user') {
+                lastUserMsg = history[i];
+                break;
+            }
+        }
+        
+        if (lastUserMsg && typeof lastUserMsg.text === 'string') {
+            const words = tokenize(lastUserMsg.text).filter(w => w.length > 3);
+            slots.echo = words.length
+                ? (pickDeterministic(words, seed + 'echo') || 'nothing')
+                : 'nothing';
+        } else {
+            slots.echo = 'nothing';
+        }
+    }
+    
     this.trace.slots = slots;
-
+    
     let filled = template.replace(/\{(\w+)\}/g, (match, key) => {
-      if (key in slots) {
-        return slots[key];
-      }
-      this.trace.errors.push({ context: 'template', message: `Missing slot: ${key}` });
-      return `[${key}]`;
+        if (key in slots) {
+            return slots[key];
+        }
+        this.trace.errors.push({ context: 'template', message: `Missing slot: ${key}` });
+        return `[${key}]`;
     });
-
+    
     this.trace.filled = filled;
     return filled;
   }
